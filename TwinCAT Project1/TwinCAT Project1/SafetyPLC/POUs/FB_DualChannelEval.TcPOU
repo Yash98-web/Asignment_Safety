@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1">
+  <POU Name="FB_DualChannelEval" Id="{F81CFC12-B032-458B-A7E8-BBA9964554BF}" SpecialFunc="None">
+    <Declaration><![CDATA[FUNCTION_BLOCK FB_DualChannelEval
+VAR_INPUT
+    bChannel1       : BOOL;
+    bChannel2       : BOOL;
+    tDiscrepancy    : TIME := T#500MS;
+END_VAR
+VAR_OUTPUT
+    bSignalOK       : BOOL;
+    bDiscrepancyErr : BOOL;
+END_VAR
+VAR
+    tonDiscrepancy  : TON;
+    bMismatch       : BOOL;
+END_VAR
+]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[// Check if channel 1 and channel 2 do not match
+bMismatch := (bChannel1 <> bChannel2);
+
+// Start timer if channels do not match
+tonDiscrepancy(IN := bMismatch, PT := tDiscrepancy);
+
+IF tonDiscrepancy.Q THEN
+    // Mismatch lasted too long: set error and keep output off
+    bDiscrepancyErr := TRUE;
+    bSignalOK       := FALSE;
+ELSIF NOT bMismatch THEN
+    // Both channels match: output is TRUE only if both are ON
+    bDiscrepancyErr := FALSE;
+    bSignalOK       := bChannel1 AND bChannel2;
+ELSE
+    // Waiting during short mismatch window: keep output safe (FALSE)
+    bSignalOK       := FALSE;
+END_IF;
+]]></ST>
+    </Implementation>
+  </POU>
+</TcPlcObject>

@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1">
+  <POU Name="FB_EDM" Id="{86DD35FE-9007-466D-B60A-EB27E9F67D68}" SpecialFunc="None">
+    <Declaration><![CDATA[FUNCTION_BLOCK FB_EDM
+VAR_INPUT
+    bOutputCommand  : BOOL;          // Command sent to the valve
+    bFeedbackNC     : BOOL;          // Feedback switch on the valve (normally closed)
+    tFeedbackTime   : TIME := T#800MS;
+END_VAR
+VAR_OUTPUT
+    bEDM_Error      : BOOL;
+END_VAR
+VAR
+    tonOffCheck     : TON;
+    tonOnCheck      : TON;
+END_VAR
+]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[// When output is OFF, the NC feedback contact must be CLOSED (TRUE)
+tonOffCheck(IN := (NOT bOutputCommand AND NOT bFeedbackNC), PT := tFeedbackTime);
+
+// When output is ON, the NC feedback contact must be OPEN (FALSE)
+tonOnCheck(IN := (bOutputCommand AND bFeedbackNC), PT := tFeedbackTime);
+
+// If feedback does not match in time, report a valve stuck fault
+IF tonOffCheck.Q OR tonOnCheck.Q THEN
+    bEDM_Error := TRUE;
+ELSE
+    bEDM_Error := FALSE;
+END_IF;
+]]></ST>
+    </Implementation>
+  </POU>
+</TcPlcObject>

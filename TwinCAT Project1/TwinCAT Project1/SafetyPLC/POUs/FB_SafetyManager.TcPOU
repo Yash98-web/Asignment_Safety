@@ -1,0 +1,206 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1">
+  <POU Name="FB_SafetyManager" Id="{62C10F4C-F90C-408A-A311-8661EF37DA83}" SpecialFunc="None">
+    <Declaration><![CDATA[FUNCTION_BLOCK FB_SafetyManager
+VAR_OUTPUT
+    stDiag              : ST_SafetyDiag;
+    bSafetyAlarm        : BOOL;
+END_VAR
+VAR
+    // Check 2-channel safety inputs
+    fbEval_EStop        : FB_DualChannelEval;
+    fbEval_Door         : FB_DualChannelEval;
+    fbEval_LightCurtain : FB_DualChannelEval;
+    fbEval_ServiceSw    : FB_DualChannelEval;
+    fbEval_EnablingSw   : FB_DualChannelEval;
+
+    // Check valve feedback signals
+    fbEDM_AirMaint      : FB_EDM;
+    fbEDM_PilotAir      : FB_EDM;
+    fbEDM_HGL           : FB_EDM;
+
+    // Internal status flags
+    bEStop_OK           : BOOL;
+    bDoor_OK            : BOOL;
+    bLightCurtain_OK    : BOOL;
+    bServiceSw_Active   : BOOL;
+    bEnablingSw_Active  : BOOL;
+    bEDM_All_OK         : BOOL;
+
+    bAutoPermit         : BOOL;
+    bSetupPermit        : BOOL;
+    bSystemSafeOk       : BOOL;
+
+    // Reset button edge trigger and error memory
+    rTrigReset          : R_TRIG;
+    bLatchedError       : BOOL;
+END_VAR
+]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[// 1. Check all 2-channel safety inputs
+fbEval_EStop(
+    bChannel1 := GVL_Safety.bSafeIn_EStop_Ch1,
+    bChannel2 := GVL_Safety.bSafeIn_EStop_Ch2,
+    bSignalOK => bEStop_OK
+);
+
+fbEval_Door(
+    bChannel1 := GVL_Safety.bSafeIn_Door_Ch1,
+    bChannel2 := GVL_Safety.bSafeIn_Door_Ch2,
+    bSignalOK => bDoor_OK
+);
+
+fbEval_LightCurtain(
+    bChannel1 := GVL_Safety.bSafeIn_LightCurtain_Ch1,
+    bChannel2 := GVL_Safety.bSafeIn_LightCurtain_Ch2,
+    bSignalOK => bLightCurtain_OK
+);
+
+fbEval_ServiceSw(
+    bChannel1 := GVL_Safety.bSafeIn_ServiceSwitch_Ch1,
+    bChannel2 := GVL_Safety.bSafeIn_ServiceSwitch_Ch2,
+    bSignalOK => bServiceSw_Active
+);
+
+fbEval_EnablingSw(
+    bChannel1 := GVL_Safety.bSafeIn_EnablingSwitch_Ch1,
+    bChannel2 := GVL_Safety.bSafeIn_EnablingSwitch_Ch2,
+    bSignalOK => bEnablingSw_Active
+);
+
+// 2. Check valve feedback (EDM)
+fbEDM_AirMaint(
+    bOutputCommand := GVL_Safety.bSafeOut_AirMaint_Ch1,
+    bFeedbackNC    := GVL_Safety.bEDM_AirMaintenanceUnit
+);
+
+fbEDM_PilotAir(
+    bOutputCommand := GVL_Safety.bSafeOut_PilotAir,
+    bFeedbackNC    := GVL_Safety.bEDM_PilotAirValve
+);
+
+fbEDM_HGL(
+    bOutputCommand := GVL_Safety.bSafeOut_HGL_Valve,
+    bFeedbackNC    := GVL_Safety.bEDM_HGL_Valve
+);
+
+bEDM_All_OK := NOT (fbEDM_AirMaint.bEDM_Error OR fbEDM_PilotAir.bEDM_Error OR fbEDM_HGL.bEDM_Error);
+
+// 3. Choose operating mode (Auto mode or Setup mode)
+// Setup mode turns on when service switch is ON and HMI confirms it
+stDiag.bInSetupMode := bServiceSw_Active AND GVL_Safety.bHMI_SetupModeAck;
+
+// Auto mode needs E-Stop OK, door closed, light curtain clear, and service switch OFF
+bAutoPermit := bEStop_OK AND bDoor_OK AND bLightCurtain_OK AND (NOT bServiceSw_Active);
+
+// Setup mode needs E-Stop OK, setup mode active, and enabling switch held
+bSetupPermit := bEStop_OK AND stDiag.bInSetupMode AND bEnablingSw_Active;
+
+// 4. Latch faults and handle reset button
+rTrigReset(CLK := GVL_Safety.bHMI_SafetyReset);
+
+IF NOT bEDM_All_OK
+   OR fbEval_EStop.bDiscrepancyErr
+   OR fbEval_Door.bDiscrepancyErr
+   OR fbEval_LightCurtain.bDiscrepancyErr
+   OR fbEval_ServiceSw.bDiscrepancyErr
+   OR fbEval_EnablingSw.bDiscrepancyErr THEN
+    bLatchedError := TRUE;
+ELSIF rTrigReset.Q AND bEDM_All_OK THEN
+    bLatchedError := FALSE;
+END_IF;
+
+bSystemSafeOk := (bAutoPermit OR bSetupPermit) AND (NOT bLatchedError);
+stDiag.bSystemSafeOk := bSystemSafeOk;
+
+// 5. Turn outputs ON or OFF based on safety status
+IF bSystemSafeOk THEN
+    // Turn pneumatic valves ON
+    GVL_Safety.bSafeOut_AirMaint_Ch1       := TRUE;  // Main air ON
+    GVL_Safety.bSafeOut_AirMaint_Ch2       := TRUE;
+    GVL_Safety.bSafeOut_PilotAir           := TRUE;  // Pilot air ON
+    GVL_Safety.bSafeOut_HGL_Valve          := TRUE;  // HGL check valve ON
+    GVL_Safety.bSafeOut_Vacuum             := TRUE;  // Vacuum ON
+    GVL_Safety.bSafeOut_ClampCartridge     := TRUE;  // Release cylinder clamp
+    GVL_Safety.bOut_Profinet_ValveIslandEn := TRUE;  // Enable valve island
+
+    IF stDiag.bInSetupMode THEN
+        // In setup mode: robot uses its own pendant, motors run at slow speed (SLS), conveyor stays ON
+        GVL_Safety.bSafeOut_Robot_STO_Ch1     := GVL_Safety.bRobot_OwnPendant_Enable;
+        GVL_Safety.bSafeOut_Robot_STO_Ch2     := GVL_Safety.bRobot_OwnPendant_Enable;
+        GVL_Safety.bSafeOut_Motors_STO        := TRUE;
+        GVL_Safety.bSafeOut_Motors_SLS_Active := TRUE;
+        GVL_Safety.bSafeOut_Conveyor_RunPermit := TRUE;
+    ELSE
+        // In auto mode: all drives enabled at normal speed
+        GVL_Safety.bSafeOut_Robot_STO_Ch1     := TRUE;
+        GVL_Safety.bSafeOut_Robot_STO_Ch2     := TRUE;
+        GVL_Safety.bSafeOut_Motors_STO        := TRUE;
+        GVL_Safety.bSafeOut_Motors_SLS_Active := FALSE;
+        GVL_Safety.bSafeOut_Conveyor_RunPermit := TRUE;
+    END_IF;
+ELSE
+    // Safety tripped: vent all air and lock cylinder clamp
+    GVL_Safety.bSafeOut_AirMaint_Ch1       := FALSE; // Cut and vent main air
+    GVL_Safety.bSafeOut_AirMaint_Ch2       := FALSE;
+    GVL_Safety.bSafeOut_PilotAir           := FALSE; // Cut pilot air
+    GVL_Safety.bSafeOut_HGL_Valve          := FALSE; // Close HGL check valve
+    GVL_Safety.bSafeOut_ClampCartridge     := FALSE; // Lock cylinder clamp
+    GVL_Safety.bOut_Profinet_ValveIslandEn := FALSE; // Disable valve island
+
+    // Keep vacuum ON only if E-Stop is OK and vacuum hold option is enabled
+    IF bEStop_OK AND GVL_Safety.bHMI_VacuumHoldException THEN
+        GVL_Safety.bSafeOut_Vacuum := TRUE;
+    ELSE
+        GVL_Safety.bSafeOut_Vacuum := FALSE;
+    END_IF;
+
+    // Stop robot and other motors (STO)
+    GVL_Safety.bSafeOut_Robot_STO_Ch1     := FALSE;
+    GVL_Safety.bSafeOut_Robot_STO_Ch2     := FALSE;
+    GVL_Safety.bSafeOut_Motors_STO        := FALSE;
+    GVL_Safety.bSafeOut_Motors_SLS_Active := FALSE;
+
+    // Conveyor does not stop in setup mode unless E-Stop is pressed
+    IF stDiag.bInSetupMode AND bEStop_OK THEN
+        GVL_Safety.bSafeOut_Conveyor_RunPermit := TRUE;
+    ELSE
+        GVL_Safety.bSafeOut_Conveyor_RunPermit := FALSE;
+    END_IF;
+END_IF;
+
+// 6. Update diagnostic flags and error code for HMI
+stDiag.bAirPressureOK       := GVL_Safety.bSensor_AirPressureOK;
+stDiag.bCylinderClamped     := GVL_Safety.bFeedback_CylinderClamp;
+stDiag.bEStop_Fault         := NOT bEStop_OK;
+stDiag.bDoor_Fault          := NOT bDoor_OK;
+stDiag.bLightCurtain_Fault  := NOT bLightCurtain_OK;
+stDiag.bEDM_AirMaint_Fault  := fbEDM_AirMaint.bEDM_Error;
+stDiag.bEDM_PilotAir_Fault  := fbEDM_PilotAir.bEDM_Error;
+stDiag.bEDM_HGL_Fault       := fbEDM_HGL.bEDM_Error;
+
+IF NOT bEStop_OK THEN
+    stDiag.nDiagCode := 16#0001; // E-Stop pressed
+ELSIF fbEDM_AirMaint.bEDM_Error THEN
+    stDiag.nDiagCode := 16#0010; // Main air valve feedback error
+ELSIF fbEDM_PilotAir.bEDM_Error THEN
+    stDiag.nDiagCode := 16#0020; // Pilot air valve feedback error
+ELSIF fbEDM_HGL.bEDM_Error THEN
+    stDiag.nDiagCode := 16#0030; // HGL valve feedback error
+ELSIF stDiag.bInSetupMode AND NOT bEnablingSw_Active THEN
+    stDiag.nDiagCode := 16#0040; // Setup mode: hold enabling switch
+ELSIF NOT bDoor_OK AND NOT stDiag.bInSetupMode THEN
+    stDiag.nDiagCode := 16#0050; // Safety door is open
+ELSIF NOT bLightCurtain_OK AND NOT stDiag.bInSetupMode THEN
+    stDiag.nDiagCode := 16#0060; // Light curtain is blocked
+ELSIF bSystemSafeOk AND NOT GVL_Safety.bSensor_AirPressureOK THEN
+    stDiag.nDiagCode := 16#0070; // Low air pressure warning
+ELSE
+    stDiag.nDiagCode := 16#0000; // All OK
+END_IF;
+
+bSafetyAlarm := (stDiag.nDiagCode <> 16#0000);
+]]></ST>
+    </Implementation>
+  </POU>
+</TcPlcObject>

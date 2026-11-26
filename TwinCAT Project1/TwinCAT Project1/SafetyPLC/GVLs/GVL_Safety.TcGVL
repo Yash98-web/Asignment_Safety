@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1">
+  <GVL Name="GVL_Safety" Id="{E9F71A42-D7B7-41A9-A641-9E0DC3B9A099}">
+    <Declaration><![CDATA[{attribute 'qualified_only'}
+VAR_GLOBAL
+    // Safety Inputs (2-channel)
+    // Term 2 (EL1904)
+    bSafeIn_EStop_Ch1           AT %I* : BOOL; // E-Stop button channel 1
+    bSafeIn_EStop_Ch2           AT %I* : BOOL; // E-Stop button channel 2
+    bSafeIn_Door_Ch1            AT %I* : BOOL; // Safety door switch channel 1
+    bSafeIn_Door_Ch2            AT %I* : BOOL; // Safety door switch channel 2
+
+    // Term 3 (EL1904)
+    bSafeIn_LightCurtain_Ch1    AT %I* : BOOL; // Light curtain channel 1
+    bSafeIn_LightCurtain_Ch2    AT %I* : BOOL; // Light curtain channel 2
+    bSafeIn_ServiceSwitch_Ch1   AT %I* : BOOL; // Service key switch (setup mode) channel 1
+    bSafeIn_ServiceSwitch_Ch2   AT %I* : BOOL; // Service key switch (setup mode) channel 2
+
+    // Term 4 (EL1904)
+    bSafeIn_EnablingSwitch_Ch1  AT %I* : BOOL; // Enabling grip switch channel 1
+    bSafeIn_EnablingSwitch_Ch2  AT %I* : BOOL; // Enabling grip switch channel 2
+
+    // Valve Feedback and Sensors
+    bEDM_AirMaintenanceUnit     AT %I* : BOOL; // Main air valve feedback contact (NC)
+    bEDM_PilotAirValve          AT %I* : BOOL; // Pilot air valve feedback contact (NC)
+    bEDM_HGL_Valve              AT %I* : BOOL; // HGL check valve feedback contact (NC)
+    bSensor_AirPressureOK       AT %I* : BOOL; // Air pressure sensor (TRUE when pressure is OK)
+    bFeedback_CylinderClamp     AT %I* : BOOL; // Cylinder clamp sensor feedback
+    bFeedback_CylinderBottom    AT %I* : BOOL; // Cylinder bottom position feedback
+
+    // Panel / HMI and Robot Buttons
+    bHMI_SetupModeAck                  : BOOL; // HMI button to confirm setup mode
+    bHMI_SafetyReset                   : BOOL; // Safety reset button
+    bHMI_VacuumHoldException           : BOOL; // Option to keep vacuum on during a normal stop
+    bRobot_OwnPendant_Enable           : BOOL; // Robot enable from its own teach pendant
+
+    // Safety Outputs
+    // Term 5 (EL2904) - Pneumatic Valves
+    bSafeOut_AirMaint_Ch1       AT %Q* : BOOL; // Main air dump valve channel 1
+    bSafeOut_AirMaint_Ch2       AT %Q* : BOOL; // Main air dump valve channel 2
+    bSafeOut_PilotAir           AT %Q* : BOOL; // Pilot air valve
+    bSafeOut_HGL_Valve          AT %Q* : BOOL; // HGL check valve solenoid
+
+    // Term 6 (EL2904) - Clamp, Vacuum, and Drives
+    bSafeOut_Vacuum             AT %Q* : BOOL; // Vacuum valve output
+    bSafeOut_ClampCartridge     AT %Q* : BOOL; // Cylinder clamp (ON = released, OFF = locked)
+    bSafeOut_Robot_STO_Ch1      AT %Q* : BOOL; // Robot safe stop (STO) channel 1
+    bSafeOut_Robot_STO_Ch2      AT %Q* : BOOL; // Robot safe stop (STO) channel 2
+
+    // Motors, Conveyor, and Valve Island
+    bSafeOut_Motors_STO         AT %Q* : BOOL; // Other motors safe stop (STO)
+    bSafeOut_Motors_SLS_Active         : BOOL; // Slow speed mode (SLS) active for motors
+    bSafeOut_Conveyor_RunPermit        : BOOL; // Conveyor run permission
+    bOut_Profinet_ValveIslandEn        : BOOL; // Enable valve island over Profinet
+END_VAR
+]]></Declaration>
+  </GVL>
+</TcPlcObject>

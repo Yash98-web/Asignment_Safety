@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1">
+  <POU Name="MAIN" Id="{7B629E03-F6E5-4277-873C-FB6DE0600ED7}" SpecialFunc="None">
+    <Declaration><![CDATA[PROGRAM MAIN
+VAR
+    fbSafetyManager : FB_SafetyManager;
+    stSafetyDiag    : ST_SafetyDiag;
+    bSafetyAlarm    : BOOL;
+END_VAR
+]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[// Run the safety manager every PLC scan
+fbSafetyManager(
+    stDiag       => stSafetyDiag,
+    bSafetyAlarm => bSafetyAlarm
+);
+]]></ST>
+    </Implementation>
+  </POU>
+</TcPlcObject>

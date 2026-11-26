@@ -1,0 +1,14 @@
+# TwinCAT 3 / Visual Studio build & temp files
+.vs/
+*.bak
+*.orig
+*.user
+*.suo
+_Boot/
+_CompileInfo/
+_Libraries/
+*.tmc
+*.tpy
+*.tpzip
+*.xti.bak
+*.tsproj.bak

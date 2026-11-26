@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1">
+  <DUT Name="ST_SafetyDiag" Id="{3B0363F4-2EC7-48B5-9B60-8E6B862094CB}">
+    <Declaration><![CDATA[TYPE ST_SafetyDiag :
+STRUCT
+    bSystemSafeOk        : BOOL; // TRUE when the safety system is healthy and running
+    bInSetupMode         : BOOL; // TRUE when setup mode is active
+    bAirPressureOK       : BOOL; // TRUE when air pressure is OK
+    bCylinderClamped     : BOOL; // TRUE when the cylinder clamp is locked
+    bEStop_Fault         : BOOL; // TRUE if E-Stop is pressed or has a wiring fault
+    bDoor_Fault          : BOOL; // TRUE if safety door is open or has a wiring fault
+    bLightCurtain_Fault  : BOOL; // TRUE if light curtain is blocked or has a wiring fault
+    bEDM_AirMaint_Fault  : BOOL; // TRUE if main air valve feedback failed
+    bEDM_PilotAir_Fault  : BOOL; // TRUE if pilot air valve feedback failed
+    bEDM_HGL_Fault       : BOOL; // TRUE if HGL valve feedback failed
+    nDiagCode            : WORD; // Error code number for the HMI screen
+END_STRUCT
+END_TYPE
+]]></Declaration>
+  </DUT>
+</TcPlcObject>
